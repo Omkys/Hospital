@@ -1,11 +1,12 @@
-// Generates the 7 static HTML pages into the project root.
+// Generates the static site into /public (what Vercel deploys).
 //   node build/build.mjs
-import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, cpSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { site, categories, departments, doctors, packages, faqs } from "./data.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const out = resolve(root, "public");
 
 /* ---------------------------------------------------------------- helpers */
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -719,9 +720,18 @@ ${pageHero({ crumb: "Book appointment", eyebrow: "Appointments", title: "Book yo
 });
 
 /* ------------------------------------------------------------------ output */
-for (const [file, html] of Object.entries(pages)) writeFileSync(resolve(root, file), html);
+rmSync(out, { recursive: true, force: true });
+mkdirSync(resolve(out, "assets/js"), { recursive: true });
 
-// Help-desk assistant: bake the current hospital data into assets/js/chat.js
+// Copy source assets (CSS, fonts, main.js) into the deploy folder
+cpSync(resolve(root, "assets"), resolve(out, "assets"), {
+  recursive: true,
+  filter: (src) => !src.replace(/\\/g, "/").endsWith("assets/js/chat.js"), // regenerated below
+});
+
+for (const [file, html] of Object.entries(pages)) writeFileSync(resolve(out, file), html);
+
+// Help-desk assistant: bake the current hospital data into the deploy copy of chat.js
 const chatData = {
   phone: site.phone,
   phoneHref: site.phoneHref,
@@ -736,12 +746,16 @@ const chatData = {
   packages,
 };
 const chatSrc = readFileSync(resolve(root, "build/chat.src.js"), "utf8");
-mkdirSync(resolve(root, "assets/js"), { recursive: true });
-writeFileSync(resolve(root, "assets/js/chat.js"), chatSrc.replace("__DATA__", () => JSON.stringify(chatData)));
+writeFileSync(resolve(out, "assets/js/chat.js"), chatSrc.replace("__DATA__", () => JSON.stringify(chatData)));
 
-mkdirSync(resolve(root, "assets"), { recursive: true });
 writeFileSync(
-  resolve(root, "assets/favicon.svg"),
+  resolve(out, "assets/favicon.svg"),
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 50"><path d="M28 3a6 6 0 0 0 0 12z" fill="#2a1260"/><path d="M28 3a6 6 0 0 1 0 12z" fill="#9d1a5c"/><path d="M2 17C16 14 26 22 28 36v13H2z" fill="#2a1260"/><path d="M54 17C40 14 30 22 28 36v13h26z" fill="#9d1a5c"/><path d="M28 24c5 5 6 16 0 25-6-9-5-20 0-25z" fill="#5e1659" opacity=".9"/></svg>`
 );
-console.log(`Built ${Object.keys(pages).length} pages.`);
+
+// Drop any leftover HTML in the project root from earlier builds (site lives in /public now)
+for (const f of readdirSync(root)) {
+  if (f.endsWith(".html")) rmSync(resolve(root, f), { force: true });
+}
+
+console.log(`Built ${Object.keys(pages).length} pages → public/`);
