@@ -1,0 +1,13 @@
+{
+  "name": "mahaveer-hospital-static",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static, fast-loading website for Mahaveer Hospital",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "start": "node build/build.mjs && node build/server.mjs 3000"
+  }
+}
+
+
